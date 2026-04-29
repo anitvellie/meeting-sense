@@ -411,33 +411,46 @@ function buildRecommendationCard(goal, rec, state) {
     card.addSection(emailSection);
   }
 
-  // Footer buttons
-  var footerSection = CardService.newCardSection();
-  var footerButtons = CardService.newButtonSet();
-
+  // Date/time picker + Create event (keep/shrink only)
   if (rec.verdict !== "async" && rec.agenda && rec.agenda.length > 0) {
-    footerButtons.addButton(
-      CardService.newTextButton()
-        .setText("Create event")
-        .setOnClickAction(
-          CardService.newAction()
-            .setFunctionName("handleApplyAgenda")
-            .setParameters({
-              agenda: JSON.stringify(rec.agenda),
-              state:  JSON.stringify(state)
-            })
-        )
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+    var tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(9, 0, 0, 0);
+
+    var scheduleSection = CardService.newCardSection().setHeader("Schedule it");
+    scheduleSection.addWidget(
+      CardService.newDateTimePicker()
+        .setFieldName("eventDateTime")
+        .setTitle("Date & time")
+        .setValueInMsSinceEpoch(tomorrow.getTime())
     );
+    scheduleSection.addWidget(
+      CardService.newButtonSet().addButton(
+        CardService.newTextButton()
+          .setText("Create event")
+          .setOnClickAction(
+            CardService.newAction()
+              .setFunctionName("handleApplyAgenda")
+              .setParameters({
+                agenda: JSON.stringify(rec.agenda),
+                state:  JSON.stringify(state)
+              })
+          )
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+      )
+    );
+    card.addSection(scheduleSection);
   }
 
-  footerButtons.addButton(
-    CardService.newTextButton()
-      .setText("← Back")
-      .setOnClickAction(CardService.newAction().setFunctionName("backToGoalPicker"))
+  // Back button
+  var footerSection = CardService.newCardSection();
+  footerSection.addWidget(
+    CardService.newButtonSet().addButton(
+      CardService.newTextButton()
+        .setText("← Back")
+        .setOnClickAction(CardService.newAction().setFunctionName("backToGoalPicker"))
+    )
   );
-
-  footerSection.addWidget(footerButtons);
   card.addSection(footerSection);
 
   return card.build();
@@ -463,10 +476,16 @@ function handleApplyAgenda(e) {
   try {
     var durationMins = parseInt(state.duration || "30");
 
-    // Default to tomorrow at 9 AM
-    var start = new Date();
-    start.setDate(start.getDate() + 1);
-    start.setHours(9, 0, 0, 0);
+    // Use picker value if provided, else default to tomorrow 9 AM
+    var start;
+    var pickedMs = e.formInputs && e.formInputs["eventDateTime"] && e.formInputs["eventDateTime"][0];
+    if (pickedMs) {
+      start = new Date(parseInt(pickedMs));
+    } else {
+      start = new Date();
+      start.setDate(start.getDate() + 1);
+      start.setHours(9, 0, 0, 0);
+    }
     var end = new Date(start.getTime() + durationMins * 60 * 1000);
 
     var title = state.outcome || state.achieveLabel || "New Meeting";
