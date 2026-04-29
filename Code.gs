@@ -4,7 +4,7 @@ var MOCK_RECOMMENDATIONS = {
   DECIDE: {
     verdict: "keep",
     reasoning:
-      "Some decisions genuinely need everyone in a room. Async decision-making stalls because no one feels empowered to call it. Use this meeting to make a real choice, not gather more opinions.",
+      "Some decisions genuinely need everyone in a room — async stalls because no one feels empowered to call it. Use this meeting to make a real choice, not gather more opinions.",
     agenda: [
       "Name the decision-maker (1 min) — who actually has the authority to decide?",
       "List the options on the table — no new ones added during the meeting",
@@ -20,7 +20,7 @@ var MOCK_RECOMMENDATIONS = {
   SOLVE: {
     verdict: "keep",
     reasoning:
-      "Debugging and unblocking benefit from synchronous conversation. You can't replicate the back-and-forth of 'wait, what did you mean by that?' over Slack. Keep the meeting, but keep it tight and focused on the problem.",
+      "Debugging and unblocking benefit from synchronous conversation — you can't replicate 'wait, what did you mean by that?' over Slack. Keep it, but keep it tight and focused on the problem.",
     agenda: [
       "Define the problem in one sentence — everyone agrees on what 'solved' looks like",
       "What's been tried already? (5 min max — no re-litigating past attempts)",
@@ -51,7 +51,7 @@ var MOCK_RECOMMENDATIONS = {
   ALIGN: {
     verdict: "shrink",
     reasoning:
-      "Alignment meetings often happen because the decision hasn't been written down yet — and a 60-minute block feels like the only way to get everyone on the same page. But talking through something unwritten rarely produces alignment; it produces conversation. Write it down first.",
+      "Alignment meetings often happen because nothing's been written down yet — talking through something unwritten rarely produces alignment, it produces conversation. Write it down first, then meet briefly to address disagreements.",
     agenda: [
       "Confirm everyone has read the one-pager (if not, 5 min silent reading now)",
       "What's not clear? (questions only, no debate — 5 min)",
@@ -67,7 +67,7 @@ var MOCK_RECOMMENDATIONS = {
   UPDATE: {
     verdict: "async",
     reasoning:
-      "Status updates are the most common reason for meetings that shouldn't be meetings. Everyone sits through 45 minutes for 5 minutes of relevant information. A well-written email gives people exactly what they need and creates a record.",
+      "Status updates are the most common reason for meetings that shouldn't be meetings — everyone sits through 45 minutes for 5 minutes of relevant information. A well-written email gives people exactly what they need and creates a record.",
     agenda: null,
     attendee_notes: "No meeting needed — send the email below.",
     draft_email:
@@ -77,7 +77,7 @@ var MOCK_RECOMMENDATIONS = {
   RELATIONSHIP: {
     verdict: "keep",
     reasoning:
-      "This might be the most important meeting type on your calendar — and the one most likely to get cancelled when things get busy. Trust and rapport don't happen through Slack threads. Don't optimize this one for efficiency. The whole point is the time itself.",
+      "This might be the most important meeting type on your calendar — and the one most likely to get cancelled when things get busy. Trust and rapport don't happen through Slack threads.",
     agenda: [
       "No agenda — just talk"
     ],
@@ -418,11 +418,14 @@ function buildRecommendationCard(goal, rec, state) {
   if (rec.verdict !== "async" && rec.agenda && rec.agenda.length > 0) {
     footerButtons.addButton(
       CardService.newTextButton()
-        .setText("Apply agenda")
+        .setText("Create event")
         .setOnClickAction(
           CardService.newAction()
             .setFunctionName("handleApplyAgenda")
-            .setParameters({ agenda: JSON.stringify(rec.agenda) })
+            .setParameters({
+              agenda: JSON.stringify(rec.agenda),
+              state:  JSON.stringify(state)
+            })
         )
         .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
     );
@@ -446,48 +449,66 @@ function backToGoalPicker(e) {
   return buildFormCard(e, null);
 }
 
-// ─── Apply agenda ─────────────────────────────────────────────────────────────
+// ─── Create event ─────────────────────────────────────────────────────────────
 
 function handleApplyAgenda(e) {
-  var agenda;
+  var agenda, state;
   try {
     agenda = JSON.parse(e.parameters.agenda);
+    state  = JSON.parse(e.parameters.state || "{}");
   } catch (err) {
-    return errorCard("Couldn't parse agenda data. Please try again.");
+    return errorCard("Couldn't parse meeting data. Please try again.");
   }
 
   try {
-    var eventId = e.calendar.id;
-    var event   = CalendarApp.getEventById(eventId);
+    var durationMins = parseInt(state.duration || "30");
 
-    if (!event) {
-      return errorCard("Couldn't find this event. Make sure the add-on has permission to edit it.");
+    // Default to tomorrow at 9 AM
+    var start = new Date();
+    start.setDate(start.getDate() + 1);
+    start.setHours(9, 0, 0, 0);
+    var end = new Date(start.getTime() + durationMins * 60 * 1000);
+
+    var title = state.outcome || state.achieveLabel || "New Meeting";
+
+    var description = agenda.map(function(item) { return "• " + item; }).join("\n");
+    if (state.outcome) description = "Goal: " + state.outcome + "\n\n" + description;
+
+    var guestEmails = [];
+    if (state.attendees && state.attendees.length > 0) {
+      state.attendees.forEach(function(a) {
+        if (a.email && a.email.indexOf("@") !== -1) guestEmails.push(a.email);
+      });
     }
 
-    var agendaBlock = "\n\n--- Agenda ---\n" + agenda.map(function(item) {
-      return "• " + item;
-    }).join("\n");
+    var options = { description: description };
+    if (guestEmails.length > 0) options.guests = guestEmails.join(",");
 
-    event.setDescription((event.getDescription() || "") + agendaBlock);
+    var newEvent = CalendarApp.createEvent(title, start, end, options);
+
+    var dateStr = Utilities.formatDate(start, Session.getScriptTimeZone(), "EEE, MMM d 'at' h:mm a");
+    var summary = "\"" + newEvent.getTitle() + "\"\n" + dateStr + " · " + durationMins + " min";
+    if (guestEmails.length > 0) summary += "\nInvited: " + guestEmails.join(", ");
+
+    var section = CardService.newCardSection();
+    section.addWidget(CardService.newTextParagraph().setText(summary));
+    section.addWidget(
+      CardService.newButtonSet().addButton(
+        CardService.newTextButton()
+          .setText("← Back")
+          .setOnClickAction(CardService.newAction().setFunctionName("backToGoalPicker"))
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+      )
+    );
+
+    return CardService.newCardBuilder()
+      .setHeader(CardService.newCardHeader().setTitle("Event created ✓"))
+      .addSection(section)
+      .build();
+
   } catch (err) {
-    return errorCard("Couldn't update the event: " + err.message);
+    return errorCard("Couldn't create the event: " + err.message);
   }
-
-  var section = CardService.newCardSection();
-  section.addWidget(CardService.newTextParagraph().setText("Agenda added to the event description."));
-  section.addWidget(
-    CardService.newButtonSet().addButton(
-      CardService.newTextButton()
-        .setText("← Back")
-        .setOnClickAction(CardService.newAction().setFunctionName("backToGoalPicker"))
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-    )
-  );
-
-  return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle("Done ✓"))
-    .addSection(section)
-    .build();
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
