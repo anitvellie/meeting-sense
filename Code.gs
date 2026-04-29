@@ -169,8 +169,7 @@ function buildRecommendationCard(goal, rec, eventTitle) {
 
   // Section 2 — Reasoning
   var reasoningSection = CardService.newCardSection()
-    .setHeader("Why")
-    .setHasDivider(true);
+    .setHeader("Why");
   reasoningSection.addWidget(
     CardService.newTextParagraph().setText(rec.reasoning)
   );
@@ -186,8 +185,7 @@ function buildRecommendationCard(goal, rec, eventTitle) {
     }).join("\n");
 
     var agendaSection = CardService.newCardSection()
-      .setHeader("Suggested agenda")
-      .setHasDivider(true);
+      .setHeader("Suggested agenda");
     agendaSection.addWidget(
       CardService.newTextParagraph().setText(agendaText)
     );
@@ -196,8 +194,7 @@ function buildRecommendationCard(goal, rec, eventTitle) {
 
   // Section 4 — Attendee note
   var attendeeSection = CardService.newCardSection()
-    .setHeader("Attendee note")
-    .setHasDivider(true);
+    .setHeader("Attendee note");
   attendeeSection.addWidget(
     CardService.newTextParagraph().setText(rec.attendee_notes)
   );
@@ -207,8 +204,7 @@ function buildRecommendationCard(goal, rec, eventTitle) {
   if (rec.draft_email) {
     var emailBody = rec.draft_email.replace("[EVENT_TITLE]", eventTitle);
     var emailSection = CardService.newCardSection()
-      .setHeader("Send as email instead")
-      .setHasDivider(true);
+      .setHeader("Send as email instead");
     emailSection.addWidget(
       CardService.newTextParagraph().setText(emailBody)
     );
@@ -216,7 +212,7 @@ function buildRecommendationCard(goal, rec, eventTitle) {
   }
 
   // Footer — Apply agenda + Back
-  var footerSection = CardService.newCardSection().setHasDivider(true);
+  var footerSection = CardService.newCardSection();
   var footerButtons = CardService.newButtonSet();
 
   if (rec.verdict !== "async" && rec.agenda && rec.agenda.length > 0) {
