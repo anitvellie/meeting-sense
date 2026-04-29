@@ -88,12 +88,12 @@ var MOCK_RECOMMENDATIONS = {
 };
 
 var GOAL_BUTTONS = [
-  { goal: "DECIDE",       label: "Decide",       description: "Choose between options and commit" },
-  { goal: "SOLVE",        label: "Solve",        description: "Work through something stuck or broken" },
-  { goal: "GENERATE",     label: "Generate",     description: "Fresh thinking, new options" },
-  { goal: "ALIGN",        label: "Align",        description: "Make sure we're pointing the same direction" },
-  { goal: "UPDATE",       label: "Update",       description: "Let people know something" },
-  { goal: "RELATIONSHIP", label: "Relationship", description: "Human time, trust, rapport" }
+  { goal: "DECIDE",       color: "🔵", label: "Decide",       description: "Choose between options and commit" },
+  { goal: "SOLVE",        color: "🟠", label: "Solve",        description: "Work through something stuck or broken" },
+  { goal: "GENERATE",     color: "🟣", label: "Generate",     description: "Fresh thinking, new options" },
+  { goal: "ALIGN",        color: "🟡", label: "Align",        description: "Make sure we're pointing the same direction" },
+  { goal: "UPDATE",       color: "🔴", label: "Update",       description: "Let people know something" },
+  { goal: "RELATIONSHIP", color: "🟢", label: "Relationship", description: "Human time, trust, rapport" }
 ];
 
 var VERDICT_LABELS = {
@@ -108,48 +108,85 @@ function onEventOpen(e) {
   return buildGoalPickerCard(e);
 }
 
-// ─── Goal picker ──────────────────────────────────────────────────────────────
+// ─── Goal picker (form) ───────────────────────────────────────────────────────
 
 function buildGoalPickerCard(e) {
+  var eventTitle = (e && e.calendar && e.calendar.title) ? e.calendar.title : "";
+
   var header = CardService.newCardHeader()
     .setTitle("Meeting Sense")
-    .setSubtitle("What's this meeting for?");
+    .setSubtitle("New Meeting");
 
-  var section = CardService.newCardSection();
+  // Name
+  var nameSection = CardService.newCardSection().setHeader("Name");
+  nameSection.addWidget(
+    CardService.newTextInput()
+      .setFieldName("meetingName")
+      .setTitle("Meeting name")
+      .setValue(eventTitle)
+  );
+
+  // Description
+  var descSection = CardService.newCardSection().setHeader("Description");
+  descSection.addWidget(
+    CardService.newTextInput()
+      .setFieldName("meetingDescription")
+      .setTitle("What's it about?")
+      .setMultiline(true)
+  );
+
+  // Goal selection
+  var goalSection = CardService.newCardSection().setHeader("What is this meeting for?");
+  var selection = CardService.newSelectionInput()
+    .setType(CardService.SelectionInputType.RADIO_BUTTON)
+    .setFieldName("meetingGoal");
 
   GOAL_BUTTONS.forEach(function(btn) {
-    var action = CardService.newAction()
-      .setFunctionName("handleGoalSelected")
-      .setParameters({ goal: btn.goal });
-
-    var button = CardService.newTextButton()
-      .setText(btn.label + "  —  " + btn.description)
-      .setOnClickAction(action)
-      .setTextButtonStyle(CardService.TextButtonStyle.FILLED);
-
-    section.addWidget(
-      CardService.newButtonSet().addButton(button)
+    selection.addItem(
+      btn.color + "  " + btn.label + " — " + btn.description,
+      btn.goal,
+      false
     );
   });
+  goalSection.addWidget(selection);
+
+  // Evaluate button
+  var evaluateSection = CardService.newCardSection();
+  var evaluateAction = CardService.newAction().setFunctionName("handleEvaluate");
+  evaluateSection.addWidget(
+    CardService.newButtonSet().addButton(
+      CardService.newTextButton()
+        .setText("Evaluate")
+        .setOnClickAction(evaluateAction)
+        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+    )
+  );
 
   return CardService.newCardBuilder()
     .setHeader(header)
-    .addSection(section)
+    .addSection(nameSection)
+    .addSection(descSection)
+    .addSection(goalSection)
+    .addSection(evaluateSection)
     .build();
 }
 
-// ─── Goal selected ────────────────────────────────────────────────────────────
+// ─── Evaluate ─────────────────────────────────────────────────────────────────
 
-function handleGoalSelected(e) {
-  var goal = e.parameters.goal;
-  var rec  = MOCK_RECOMMENDATIONS[goal];
+function handleEvaluate(e) {
+  var formInputs = e.formInputs || {};
+  var goalValues = formInputs["meetingGoal"];
+  var goal = goalValues && goalValues.length > 0 ? goalValues[0] : null;
 
-  var eventTitle = "this meeting";
-  if (e.calendar && e.calendar.title) {
-    eventTitle = e.calendar.title;
+  if (!goal) {
+    return errorCard("Please select a goal before evaluating.");
   }
 
-  return buildRecommendationCard(goal, rec, eventTitle);
+  var nameValues = formInputs["meetingName"];
+  var meetingName = (nameValues && nameValues[0]) ? nameValues[0] : "this meeting";
+
+  var rec = MOCK_RECOMMENDATIONS[goal];
+  return buildRecommendationCard(goal, rec, meetingName);
 }
 
 // ─── Recommendation card ──────────────────────────────────────────────────────
